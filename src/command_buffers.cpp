@@ -1,117 +1,123 @@
 #include "renderer/command_buffers.hpp"
-#include "renderer/command_pool.hpp"
 #include "renderer/sync_object.hpp"
+
+#include <array>
+#include <stdexcept>
 
 namespace Renderer
 {
-    CommandBuffers::CommandBuffers(const Device& device) :
-        m_device { device } { }
+    CommandBuffers::CommandBuffers(const Device& device) : m_device { device }
+    {}
 
-    void CommandBuffers::Create(const VkCommandPool& commandPool, const size_t frameNumbers)
+    void CommandBuffers::Create(const VkCommandPool& commandPool,
+                                const size_t size)
     {
-        m_frameNumbers = frameNumbers;
+        m_commandBuffers.resize(size);
 
-        m_commandBuffers.resize(m_frameNumbers);
-
-        VkCommandBufferAllocateInfo allocInfo { };
+        VkCommandBufferAllocateInfo allocInfo {};
         allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         allocInfo.commandPool = commandPool;
         allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocInfo.commandBufferCount = static_cast<uint32_t>(m_commandBuffers.size());
+        allocInfo.commandBufferCount =
+            static_cast<uint32_t>(m_commandBuffers.size());
 
-        if (vkAllocateCommandBuffers(m_device.GetLogicalDevice(), &allocInfo, m_commandBuffers.data()))
-            throw std::runtime_error("Failed to create allocate buffer");
+        if (vkAllocateCommandBuffers(m_device.GetLogicalDevice(), &allocInfo,
+                                     m_commandBuffers.data()) != VK_SUCCESS)
+            throw std::runtime_error(
+                "[Command Buffers] Failed to allocate command buffers");
     }
 
     const VkCommandBuffer& CommandBuffers::Get(size_t frameIndex) const
     {
-        if (frameIndex > m_frameNumbers)
-            throw std::runtime_error("[Command Buffers] Incorrect buffer number");
-        
-            return m_commandBuffers[frameIndex];
+        if (frameIndex >= m_commandBuffers.size())
+            throw std::runtime_error(
+                "[Command Buffers] Incorrect buffer number");
+        return m_commandBuffers[frameIndex];
     }
 
     void CommandBuffers::Reset(size_t frameIndex) const
     {
-        if (frameIndex > m_frameNumbers)
-            throw std::runtime_error("[Command Buffers] Incorrect buffer number");
-
-        if (vkResetCommandBuffer(m_commandBuffers[frameIndex], 0) != VK_SUCCESS)
-            throw std::runtime_error("[Command Buffers] Failed to reset command buffer");
+        if (vkResetCommandBuffer(Get(frameIndex), 0) != VK_SUCCESS)
+            throw std::runtime_error(
+                "[Command Buffers] Failed to reset command buffer");
     }
 
-    void CommandBuffers::Record(size_t frameIndex, const CommandBufferRecordInfo& recordInfo) const
+    VkCommandBuffer
+    CommandBuffers::Begin(size_t frameIndex,
+                          const RenderPassBeginInfo& beginInfo) const
     {
-        if (frameIndex > m_frameNumbers)
-            throw std::runtime_error("[Command Buffers] Incorrect buffer number");
+        const VkCommandBuffer commandBuffer = Get(frameIndex);
 
-        const VkCommandBuffer& commandBuffer = m_commandBuffers[frameIndex];
+        VkCommandBufferBeginInfo commandBufferInfo {};
+        commandBufferInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        commandBufferInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 
-        VkCommandBufferBeginInfo beginInfo { };
-        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-        beginInfo.flags = 0; // Optional
-        beginInfo.pInheritanceInfo = nullptr; // Optional
+        if (vkBeginCommandBuffer(commandBuffer, &commandBufferInfo) !=
+            VK_SUCCESS)
+            throw std::runtime_error(
+                "[Command Buffers] Failed to begin command buffer");
 
-        if (vkBeginCommandBuffer(commandBuffer, &beginInfo) != VK_SUCCESS)
-            throw std::runtime_error("[Command Buffers] Failed to begin command buffer");
+        const VkClearValue clearValue { .color = beginInfo.ClearColor };
 
-        VkRenderPassBeginInfo renderPassInfo { };
+        VkRenderPassBeginInfo renderPassInfo {};
         renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        renderPassInfo.renderPass = recordInfo.RenderPass;
-        renderPassInfo.framebuffer = recordInfo.FrameBuffer;
-        renderPassInfo.renderArea.offset = { 0, 0 };
-        renderPassInfo.renderArea.extent = recordInfo.SwapChainExtent;
-
-        VkClearValue clearColor = {{{0.0f, 0.0f, 0.0f, 1.0f}}};
+        renderPassInfo.renderPass = beginInfo.RenderPass;
+        renderPassInfo.framebuffer = beginInfo.FrameBuffer;
+        renderPassInfo.renderArea.offset = { .x = 0, .y = 0 };
+        renderPassInfo.renderArea.extent = beginInfo.Extent;
         renderPassInfo.clearValueCount = 1;
-        renderPassInfo.pClearValues = &clearColor;
+        renderPassInfo.pClearValues = &clearValue;
 
-        vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, recordInfo.GraphicsPipeline);
+        vkCmdBeginRenderPass(commandBuffer, &renderPassInfo,
+                             VK_SUBPASS_CONTENTS_INLINE);
 
-        VkViewport viewport { };
-        viewport.x = 0.0f;
-        viewport.y = 0.0f;
-        viewport.width = static_cast<float>(recordInfo.SwapChainExtent.width);
-        viewport.height = static_cast<float>(recordInfo.SwapChainExtent.height);
-        viewport.minDepth = 0.0f;
-        viewport.maxDepth = 1.0f;
+        const VkViewport viewport {
+            .x = 0.0f,
+            .y = 0.0f,
+            .width = static_cast<float>(beginInfo.Extent.width),
+            .height = static_cast<float>(beginInfo.Extent.height),
+            .minDepth = 0.0f,
+            .maxDepth = 1.0f
+        };
         vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
 
-        VkRect2D scissor { };
-        scissor.offset = { 0, 0 };
-        scissor.extent = recordInfo.SwapChainExtent;
+        const VkRect2D scissor { .offset = { .x = 0, .y = 0 },
+                                 .extent = beginInfo.Extent };
         vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
 
-        vkCmdDraw(commandBuffer, 3, 1, 0, 0);
-        vkCmdEndRenderPass(commandBuffer);
-
-        if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
-            throw std::runtime_error("[Command Buffers] Failed to end command buffer");
+        return commandBuffer;
     }
 
-    void CommandBuffers::SubmitQueue(uint32_t frameIndex, const SyncObject& syncObject) const
+    void CommandBuffers::End(size_t frameIndex) const
     {
-        if (frameIndex >= m_commandBuffers.size())
-            throw std::runtime_error("[Vulkan] Incorrect frame index");
-
-        VkSubmitInfo submitInfo { };
-        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-
-        VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-        VkSemaphore waitSemaphores[] = { syncObject.GetImageAvailableSemaphore() };
-        submitInfo.waitSemaphoreCount = 1;
-        submitInfo.pWaitSemaphores = waitSemaphores;
-        submitInfo.pWaitDstStageMask = waitStages;
-        
-        submitInfo.commandBufferCount = 1;
-        submitInfo.pCommandBuffers = &m_commandBuffers[frameIndex];
-        
-        VkSemaphore signalSemaphores[] = { syncObject.GetRenderFinishedSemaphore() };
-        submitInfo.signalSemaphoreCount = 1;
-        submitInfo.pSignalSemaphores = signalSemaphores;
-
-        if (vkQueueSubmit(m_device.GetGraphicsQueue(), 1, &submitInfo, syncObject.GetInFlightFence()) != VK_SUCCESS)
-            throw std::runtime_error("[Vulkan] Failed to submit draw command buffer");
+        const VkCommandBuffer commandBuffer = Get(frameIndex);
+        vkCmdEndRenderPass(commandBuffer);
+        if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
+            throw std::runtime_error(
+                "[Command Buffers] Failed to end command buffer");
     }
-}
+
+    void CommandBuffers::SubmitQueue(size_t frameIndex,
+                                     const SyncObject& syncObject,
+                                     VkSemaphore renderFinished) const
+    {
+        const std::array<VkPipelineStageFlags, 1> waitStages = {
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
+        };
+
+        VkSubmitInfo submitInfo {};
+        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.waitSemaphoreCount = 1;
+        submitInfo.pWaitSemaphores = &syncObject.GetImageAvailableSemaphore();
+        submitInfo.pWaitDstStageMask = waitStages.data();
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &Get(frameIndex);
+        submitInfo.signalSemaphoreCount = 1;
+        submitInfo.pSignalSemaphores = &renderFinished;
+
+        if (vkQueueSubmit(m_device.GetGraphicsQueue(), 1, &submitInfo,
+                          syncObject.GetInFlightFence()) != VK_SUCCESS)
+            throw std::runtime_error(
+                "[Command Buffers] Failed to submit draw command buffer");
+    }
+} // namespace Renderer

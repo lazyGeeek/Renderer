@@ -1,0 +1,4 @@
+# Vulkan flag bits are signed enums, and Vulkan structs are zero-initialized by convention.
+Checks: 'clang-analyzer-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-type,-bugprone-signed-bitwise,-bugprone-invalid-enum-default-initialization'
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(include/renderer|src|tests)/.*'

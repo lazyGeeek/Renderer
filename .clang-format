@@ -1,0 +1,32 @@
+---
+Language:        Cpp
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: None # All
+AllowShortNamespacesOnASingleLine: false
+BraceWrapping:
+  AfterClass:      true
+  AfterControlStatement: false
+  AfterEnum:       true
+  AfterFunction:   true
+  AfterNamespace:  true
+  AfterStruct:     true
+  SplitEmptyFunction: false
+BreakBeforeBraces: Custom
+ColumnLimit:     80
+CommentPragmas:  '^ IWYU pragma:'
+Cpp11BracedListStyle: false
+IndentWidth:     4
+InsertNewlineAtEOF: true
+KeepEmptyLines:
+  AtEndOfFile:     true
+NamespaceIndentation: All
+PointerAlignment: Left
+SortIncludes:
+  Enabled:         true
+  IgnoreCase:      false
+SpaceBeforeCpp11BracedList: true
+Standard:        Latest
+TabWidth:        4
+UseTab:          Never
+...
+

@@ -8,7 +8,8 @@
 
 namespace Renderer
 {
-    Device::Device(const Instance& instance) : m_instance { instance } { }
+    Device::Device(const Instance& instance) : m_instance { instance }
+    {}
 
     Device::~Device()
     {
@@ -26,8 +27,7 @@ namespace Renderer
 
     void Device::Destroy()
     {
-        if (m_logicalDevice != VK_NULL_HANDLE)
-        {
+        if (m_logicalDevice != VK_NULL_HANDLE) {
             vkDestroyDevice(m_logicalDevice, nullptr);
             m_logicalDevice = VK_NULL_HANDLE;
         }
@@ -38,7 +38,7 @@ namespace Renderer
         if (m_logicalDevice != VK_NULL_HANDLE)
             vkDeviceWaitIdle(m_logicalDevice);
     }
-    
+
     const VkDevice& Device::GetLogicalDevice() const
     {
         return m_logicalDevice;
@@ -53,10 +53,18 @@ namespace Renderer
     {
         return m_graphicsQueue;
     }
-    
+
     const VkQueue& Device::GetPresentQueue() const
     {
         return m_presentQueue;
+    }
+
+    uint32_t Device::GetGraphicsQueueFamily() const
+    {
+        const QueueFamilyIndices indices = FindQueueFamilies();
+        if (!indices.GraphicsFamily)
+            throw std::runtime_error("[Device] No graphics queue family");
+        return *indices.GraphicsFamily;
     }
 
     QueueFamilyIndices Device::FindQueueFamilies() const
@@ -65,19 +73,21 @@ namespace Renderer
 
         // Logic to find queue family indices to populate struct with
         uint32_t queueFamilyCount = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(m_physicalDevice, &queueFamilyCount, nullptr);
+        vkGetPhysicalDeviceQueueFamilyProperties(m_physicalDevice,
+                                                 &queueFamilyCount, nullptr);
 
         std::vector<VkQueueFamilyProperties> queueFamilies(queueFamilyCount);
-        vkGetPhysicalDeviceQueueFamilyProperties(m_physicalDevice, &queueFamilyCount, queueFamilies.data());
+        vkGetPhysicalDeviceQueueFamilyProperties(
+            m_physicalDevice, &queueFamilyCount, queueFamilies.data());
 
-        int i = 0;
-        for (const auto& queueFamily : queueFamilies)
-        {
+        uint32_t i = 0;
+        for (const auto& queueFamily : queueFamilies) {
             if (queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT)
                 indices.GraphicsFamily = i;
 
             VkBool32 presentSupport = false;
-            vkGetPhysicalDeviceSurfaceSupportKHR(m_physicalDevice, i, m_instance.GetSurface(), &presentSupport);
+            vkGetPhysicalDeviceSurfaceSupportKHR(
+                m_physicalDevice, i, m_instance.GetSurface(), &presentSupport);
 
             if (presentSupport)
                 indices.PresentFamily = i;
@@ -93,26 +103,32 @@ namespace Renderer
 
     SwapChainSupportDetails Device::QuerySwapChainSupport() const
     {
-        SwapChainSupportDetails details { };
+        SwapChainSupportDetails details {};
 
-        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physicalDevice, m_instance.GetSurface(), &details.capabilities);
+        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
+            m_physicalDevice, m_instance.GetSurface(), &details.capabilities);
 
         uint32_t formatCount = 0;
-        vkGetPhysicalDeviceSurfaceFormatsKHR(m_physicalDevice, m_instance.GetSurface(), &formatCount, nullptr);
+        vkGetPhysicalDeviceSurfaceFormatsKHR(
+            m_physicalDevice, m_instance.GetSurface(), &formatCount, nullptr);
 
-        if (formatCount != 0)
-        {
+        if (formatCount != 0) {
             details.formats.resize(formatCount);
-            vkGetPhysicalDeviceSurfaceFormatsKHR(m_physicalDevice, m_instance.GetSurface(), &formatCount, details.formats.data());
+            vkGetPhysicalDeviceSurfaceFormatsKHR(
+                m_physicalDevice, m_instance.GetSurface(), &formatCount,
+                details.formats.data());
         }
 
         uint32_t presentModeCount = 0;
-        vkGetPhysicalDeviceSurfacePresentModesKHR(m_physicalDevice, m_instance.GetSurface(), &presentModeCount, nullptr);
+        vkGetPhysicalDeviceSurfacePresentModesKHR(m_physicalDevice,
+                                                  m_instance.GetSurface(),
+                                                  &presentModeCount, nullptr);
 
-        if (presentModeCount != 0)
-        {
+        if (presentModeCount != 0) {
             details.presentModes.resize(presentModeCount);
-            vkGetPhysicalDeviceSurfacePresentModesKHR(m_physicalDevice, m_instance.GetSurface(), &presentModeCount, details.presentModes.data());
+            vkGetPhysicalDeviceSurfacePresentModesKHR(
+                m_physicalDevice, m_instance.GetSurface(), &presentModeCount,
+                details.presentModes.data());
         }
 
         return details;
@@ -120,12 +136,12 @@ namespace Renderer
 
     int Device::rateDeviceSuitability(VkPhysicalDevice device)
     {
-        VkPhysicalDeviceProperties deviceProperties { };
+        VkPhysicalDeviceProperties deviceProperties {};
         vkGetPhysicalDeviceProperties(device, &deviceProperties);
-        
-        VkPhysicalDeviceFeatures deviceFeatures { };
+
+        VkPhysicalDeviceFeatures deviceFeatures {};
         vkGetPhysicalDeviceFeatures(device, &deviceFeatures);
-        
+
         int score = 0;
 
         // Discrete GPUs have a significant performance advantage
@@ -133,7 +149,7 @@ namespace Renderer
             score += 1000;
 
         // Maximum possible size of textures affects graphics quality
-        score += deviceProperties.limits.maxImageDimension2D;
+        score += static_cast<int>(deviceProperties.limits.maxImageDimension2D);
 
         // Application can't function without geometry shaders
         if (!deviceFeatures.geometryShader)
@@ -145,18 +161,19 @@ namespace Renderer
     VkResult Device::pickPhysicalDevice()
     {
         uint32_t deviceCount = 0;
-        vkEnumeratePhysicalDevices(m_instance.GetInstance(), &deviceCount, nullptr);
+        vkEnumeratePhysicalDevices(m_instance.GetInstance(), &deviceCount,
+                                   nullptr);
 
         if (deviceCount == 0)
             return VK_ERROR_INCOMPATIBLE_DRIVER;
 
         std::vector<VkPhysicalDevice> devices(deviceCount);
-        vkEnumeratePhysicalDevices(m_instance.GetInstance(), &deviceCount, devices.data());
+        vkEnumeratePhysicalDevices(m_instance.GetInstance(), &deviceCount,
+                                   devices.data());
 
         std::multimap<int, VkPhysicalDevice> candidates;
 
-        for (const auto& device : devices)
-        {
+        for (const auto& device : devices) {
             int score = rateDeviceSuitability(device);
             candidates.insert(std::make_pair(score, device));
         }
@@ -166,22 +183,25 @@ namespace Renderer
             m_physicalDevice = candidates.rbegin()->second;
         else
             return VK_ERROR_INCOMPATIBLE_DRIVER;
-        
+
         return VK_SUCCESS;
     }
 
     bool Device::checkDeviceExtensionSupport()
     {
         uint32_t extensionCount = 0;
-        vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &extensionCount, nullptr);
+        vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr,
+                                             &extensionCount, nullptr);
 
         std::vector<VkExtensionProperties> availableExtensions(extensionCount);
-        vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &extensionCount, availableExtensions.data());
+        vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr,
+                                             &extensionCount,
+                                             availableExtensions.data());
 
-        std::set<std::string> requiredExtensions(m_logicalDeviceExtensions.begin(), m_logicalDeviceExtensions.end());
+        std::set<std::string> requiredExtensions(
+            m_logicalDeviceExtensions.begin(), m_logicalDeviceExtensions.end());
 
-        for (const auto& extension : availableExtensions)
-        {
+        for (const auto& extension : availableExtensions) {
             requiredExtensions.erase(extension.extensionName);
         }
 
@@ -191,14 +211,14 @@ namespace Renderer
     bool Device::isDeviceSuitable()
     {
         QueueFamilyIndices indices = FindQueueFamilies();
-        
+
         bool extensionsSupported = checkDeviceExtensionSupport();
         bool swapChainAdequate = false;
 
-        if (extensionsSupported)
-        {
+        if (extensionsSupported) {
             SwapChainSupportDetails swapChainSupport = QuerySwapChainSupport();
-            swapChainAdequate = !swapChainSupport.formats.empty() && !swapChainSupport.presentModes.empty();
+            swapChainAdequate = !swapChainSupport.formats.empty() &&
+                                !swapChainSupport.presentModes.empty();
         }
 
         return indices.IsComplete() && extensionsSupported && swapChainAdequate;
@@ -207,18 +227,16 @@ namespace Renderer
     VkResult Device::createLogicalDevice()
     {
         QueueFamilyIndices indices = FindQueueFamilies();
+        if (!indices.GraphicsFamily || !indices.PresentFamily)
+            return VK_ERROR_INITIALIZATION_FAILED;
 
         std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
-        std::set<uint32_t> uniqueQueueFamilies =
-        {
-            indices.GraphicsFamily.value(),
-            indices.PresentFamily.value()
-        };
+        std::set<uint32_t> uniqueQueueFamilies = { *indices.GraphicsFamily,
+                                                   *indices.PresentFamily };
 
         float queuePriority = 1.0f;
-        for (uint32_t queueFamily : uniqueQueueFamilies)
-        {
-            VkDeviceQueueCreateInfo queueCreateInfo { };
+        for (uint32_t queueFamily : uniqueQueueFamilies) {
+            VkDeviceQueueCreateInfo queueCreateInfo {};
             queueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
             queueCreateInfo.queueFamilyIndex = queueFamily;
             queueCreateInfo.queueCount = 1;
@@ -226,31 +244,35 @@ namespace Renderer
             queueCreateInfos.push_back(queueCreateInfo);
         }
 
-        VkPhysicalDeviceFeatures deviceFeatures { };
-        
-        VkDeviceCreateInfo createInfo { };
+        VkPhysicalDeviceFeatures deviceFeatures {};
+
+        VkDeviceCreateInfo createInfo {};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-        createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
+        createInfo.queueCreateInfoCount =
+            static_cast<uint32_t>(queueCreateInfos.size());
         createInfo.pQueueCreateInfos = queueCreateInfos.data();
         createInfo.pEnabledFeatures = &deviceFeatures;
-        createInfo.enabledExtensionCount = static_cast<uint32_t>(m_logicalDeviceExtensions.size());
+        createInfo.enabledExtensionCount =
+            static_cast<uint32_t>(m_logicalDeviceExtensions.size());
         createInfo.ppEnabledExtensionNames = m_logicalDeviceExtensions.data();
 
-        if (m_instance.IsValidationLayerEnabled())
-        {
-            createInfo.enabledLayerCount = static_cast<uint32_t>(m_validationLayers.size());
+        if (m_instance.IsValidationLayerEnabled()) {
+            createInfo.enabledLayerCount =
+                static_cast<uint32_t>(m_validationLayers.size());
             createInfo.ppEnabledLayerNames = m_validationLayers.data();
-        }
-        else
+        } else
             createInfo.enabledLayerCount = 0;
 
-        VkResult result = vkCreateDevice(m_physicalDevice, &createInfo, nullptr, &m_logicalDevice);
+        VkResult result = vkCreateDevice(m_physicalDevice, &createInfo, nullptr,
+                                         &m_logicalDevice);
         if (result != VK_SUCCESS)
             return result;
 
-        vkGetDeviceQueue(m_logicalDevice, indices.GraphicsFamily.value(), 0, &m_graphicsQueue);
-        vkGetDeviceQueue(m_logicalDevice, indices.PresentFamily.value(), 0, &m_presentQueue);
+        vkGetDeviceQueue(m_logicalDevice, *indices.GraphicsFamily, 0,
+                         &m_graphicsQueue);
+        vkGetDeviceQueue(m_logicalDevice, *indices.PresentFamily, 0,
+                         &m_presentQueue);
 
         return result;
     }
-}
+} // namespace Renderer

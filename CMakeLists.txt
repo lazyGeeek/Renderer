@@ -1,61 +1,64 @@
-set(RENDERER_PROJECT "Renderer")
+cmake_minimum_required(VERSION 3.25)
 
-find_package(Vulkan REQUIRED)
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-file(
-    GLOB_RECURSE RENDERER_BINS_LIST
-    "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/bins/*.*"
-)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    include(RendererCheckTools)
+    renderer_check_build_tools()
+endif()
 
-file(
-    GLOB_RECURSE RENDERER_LIBS_LIST
-    "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/libs/*.*"
-)
+project(Renderer LANGUAGES C CXX)
 
-foreach (BIN_FILE ${RENDERER_BINS_LIST})
-    file(COPY ${BIN_FILE} DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
-endforeach ()
+# ---- Options -----------------------------------------------------------------
 
-foreach (LIB_FILE ${RENDERER_LIBS_LIST})
-    file(COPY ${LIB_FILE} DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
-endforeach ()
+option(RENDERER_STRICT "Warnings as errors and clang-tidy in Debug" ${PROJECT_IS_TOP_LEVEL})
+option(BUILD_TESTING "Build the unit tests" OFF)
+option(ENABLE_ASAN "Build with ASan and UBSan" OFF)
+option(ENABLE_TSAN "Build with TSan" OFF)
+option(ENABLE_COVERAGE "Build with coverage instrumentation" OFF)
 
-execute_process(COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/build_shaders.py")
+if(PROJECT_IS_TOP_LEVEL)
+    renderer_check_compiler()
+    if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+        set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+    endif()
+endif()
 
-file(
-    GLOB_RECURSE RENDERER_SHADERS_LIST
-    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.spv"
-)
+# ---- Global settings ---------------------------------------------------------
 
-foreach (SHADER_FILE ${RENDERER_SHADERS_LIST})
-    file(COPY ${SHADER_FILE} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Shaders")
-endforeach ()
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
-file(
-    GLOB_RECURSE RENDERER_CODE_LIST
-    LIST_DIRECTORIES false
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c*"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/*.h*"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/*.inl"
-)
+if(PROJECT_IS_TOP_LEVEL)
+    include(RendererOutputDirectories)
+endif()
 
-add_library(${RENDERER_PROJECT} SHARED ${RENDERER_CODE_LIST})
+include(RendererProjectOptions)
+include(RendererThirdParty)
+include(RendererShaders)
 
-target_compile_features(${RENDERER_PROJECT} PRIVATE cxx_std_20)
-target_include_directories(${RENDERER_PROJECT} PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/include
-    ${Vulkan_INCLUDE_DIRS}
-)
-target_link_libraries(${RENDERER_PROJECT} PRIVATE ${RENDERER_BINS_LIST} ${Vulkan_LIBRARIES})
+# ---- Targets -----------------------------------------------------------------
 
-foreach(RENDERER_FILE IN ITEMS ${RENDERER_CODE_LIST})
-    get_filename_component(RENDERER_FILE_PATH "${RENDERER_FILE}" PATH)
-    file(RELATIVE_PATH RENDERER_FILE_RELATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/" "${RENDERER_FILE_PATH}")
-    string(REPLACE "\\" "/" GROUP_PATH "${RENDERER_FILE_RELATIVE_PATH}")
-    file(RELATIVE_PATH EXTERNAL_INCLUDE_RELATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/" "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/include")
-    string(REPLACE ${EXTERNAL_INCLUDE_RELATIVE_PATH} "" GROUP_PATH "${GROUP_PATH}")
-    string(REPLACE "src" "" GROUP_PATH "${GROUP_PATH}")
-    string(REPLACE "include/renderer" "" GROUP_PATH "${GROUP_PATH}")
-    source_group("${GROUP_PATH}" FILES "${RENDERER_FILE}")
-endforeach()
+file(GLOB_RECURSE RENDERER_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
+file(GLOB_RECURSE RENDERER_HEADERS CONFIGURE_DEPENDS "include/renderer/*.hpp" "include/renderer/*.inl")
+
+add_library(Renderer SHARED ${RENDERER_SOURCES} ${RENDERER_HEADERS})
+add_library(Renderer::Renderer ALIAS Renderer)
+target_compile_features(Renderer PUBLIC cxx_std_23)
+target_include_directories(Renderer PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+
+renderer_link_thirdparty(Renderer)
+renderer_set_project_options(Renderer)
+
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${RENDERER_SOURCES} ${RENDERER_HEADERS})
+
+# ---- Tests -------------------------------------------------------------------
+
+if(BUILD_TESTING AND PROJECT_IS_TOP_LEVEL)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

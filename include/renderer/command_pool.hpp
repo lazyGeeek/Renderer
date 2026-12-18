@@ -14,20 +14,20 @@ namespace Renderer
         CommandPool(const Device& device);
         ~CommandPool();
 
-        CommandPool(const CommandPool& other)             = delete;
-        CommandPool(CommandPool&& other)                  = delete;
-        CommandPool& operator=(const CommandPool& other)  = delete;
+        CommandPool(const CommandPool& other) = delete;
+        CommandPool(CommandPool&& other) = delete;
+        CommandPool& operator=(const CommandPool& other) = delete;
         CommandPool& operator=(const CommandPool&& other) = delete;
 
         void Create();
         void Destroy();
 
-        const VkCommandPool& Get() const;
+        [[nodiscard]] const VkCommandPool& Get() const;
 
     private:
         const Device& m_device;
         VkCommandPool m_commandPool = VK_NULL_HANDLE;
     };
-}
+} // namespace Renderer
 
 #endif // RENDERER_COMMAND_POOL_HPP_

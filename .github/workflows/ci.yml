@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [Vulkan]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  LLVM_VERSION: "21"
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.preset }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [tests, asan, coverage, release]
+
+    env:
+      RENDERER_TESTS_REQUIRE_GPU: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install LLVM ${{ env.LLVM_VERSION }}
+        run: |
+          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh "$LLVM_VERSION"
+          sudo apt-get install -y "clang-tidy-$LLVM_VERSION" "libclang-rt-$LLVM_VERSION-dev"
+          for tool in clang clang++ clang-tidy llvm-cov; do
+            sudo ln -sf "/usr/bin/$tool-$LLVM_VERSION" "/usr/local/bin/$tool"
+          done
+          hash -r
+          clang++ --version | grep -q "clang version $LLVM_VERSION\."
+          clang-tidy --version | grep -q "LLVM version $LLVM_VERSION\."
+
+      - name: Install build and graphics dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ninja-build gcovr \
+            libglfw3-dev \
+            libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers glslc \
+            xvfb
+
+      - name: Allow sanitizers to map memory
+        if: matrix.preset == 'asan'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} -- -k 0
+
+      - name: Test
+        if: matrix.preset != 'release'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" ctest --preset ${{ matrix.preset }}
+
+      - name: Coverage report
+        if: matrix.preset == 'coverage'
+        run: |
+          mkdir -p coverage
+          gcovr --root . --gcov-executable "llvm-cov gcov" \
+            --filter 'src/' --filter 'include/' \
+            --print-summary --html-details coverage/index.html \
+            build/coverage | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: matrix.preset == 'coverage'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install clang-format
+        run: |
+          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh "$LLVM_VERSION"
+          sudo apt-get install -y "clang-format-$LLVM_VERSION"
+
+      - name: Check formatting
+        run: |
+          git ls-files 'include/*.hpp' 'src/*.cpp' 'src/*.hpp' 'tests/*.cpp' 'tests/*.hpp' \
+            | xargs "clang-format-$LLVM_VERSION" --dry-run --Werror

@@ -1,70 +1,92 @@
 #pragma once
+
 #ifndef RENDERER_VULKAN_HPP_
 #define RENDERER_VULKAN_HPP_
 
-#include <vulkan/vulkan.hpp>
+#include <vulkan/vulkan.h>
 
-#define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 
-#include <filesystem>
-#include <format>
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace Renderer
 {
-    class Device;
     class CommandBuffers;
     class CommandPool;
+    class Device;
     class FrameBuffers;
     class Instance;
-    class Pipeline;
     class RenderPass;
-    class SyncObject;
     class SwapChain;
+    class SyncObject;
 
+    // Presents to a GLFW window created with GLFW_NO_API. A frame is
+    // BeginFrame(), recording into the returned command buffer, EndFrame().
     class Vulkan
     {
     public:
-        Vulkan(GLFWwindow* window);
+        static constexpr uint32_t MaxFramesInFlight = 2;
+
+        explicit Vulkan(GLFWwindow* window);
         ~Vulkan();
 
-        Vulkan(const Vulkan& other)             = delete;
-        Vulkan(Vulkan&& other)                  = delete;
-        Vulkan& operator=(const Vulkan& other)  = delete;
+        Vulkan(const Vulkan& other) = delete;
+        Vulkan(Vulkan&& other) = delete;
+        Vulkan& operator=(const Vulkan& other) = delete;
         Vulkan& operator=(const Vulkan&& other) = delete;
 
-        void Init(const std::filesystem::path& shaderPath);
-        void DrawFrame();
-        void SetFramebufferResized();
+        // Throws std::runtime_error when Vulkan can't be set up.
+        void Init();
 
-        bool IsValidationLayerEnabled() const;
+        // Acquires an image and begins its command buffer and the render pass,
+        // cleared to clearColor, with a full-window viewport and scissor.
+        // Returns VK_NULL_HANDLE when there is nothing to draw into (minimized
+        // window, swap chain being rebuilt): skip the frame without
+        // EndFrame() then.
+        [[nodiscard]] VkCommandBuffer
+        BeginFrame(const VkClearColorValue& clearColor);
+        // Ends the render pass, submits and presents.
+        void EndFrame();
+
+        void SetFramebufferResized();
+        void WaitIdle() const;
+
+        [[nodiscard]] bool IsValidationLayerEnabled() const;
+        [[nodiscard]] bool IsInitialized() const;
+
+        // After Init().
+        [[nodiscard]] const Instance& GetInstance() const;
+        [[nodiscard]] const Device& GetDevice() const;
+        [[nodiscard]] const SwapChain& GetSwapChain() const;
+        [[nodiscard]] const RenderPass& GetRenderPass() const;
+        [[nodiscard]] VkExtent2D GetExtent() const;
 
     private:
+        // Returns false while the window has no area.
+        bool recreateSwapChain();
+
         GLFWwindow* m_window = nullptr;
-
-        std::unique_ptr<CommandBuffers> m_commandBuffers = nullptr;
-        std::unique_ptr<CommandPool> m_commandPool       = nullptr;
-        std::unique_ptr<Device> m_device                 = nullptr;
-        std::unique_ptr<FrameBuffers> m_frameBuffers     = nullptr;
-        std::unique_ptr<Instance> m_instance             = nullptr;
-        std::unique_ptr<Pipeline> m_pipeline             = nullptr;
-        std::unique_ptr<RenderPass> m_renderPass         = nullptr;
-        std::unique_ptr<SwapChain> m_swapChain           = nullptr;
-
+        std::unique_ptr<Instance> m_instance;
+        std::unique_ptr<Device> m_device;
+        std::unique_ptr<SwapChain> m_swapChain;
+        std::unique_ptr<RenderPass> m_renderPass;
+        std::unique_ptr<FrameBuffers> m_frameBuffers;
+        std::unique_ptr<CommandPool> m_commandPool;
+        std::unique_ptr<CommandBuffers> m_commandBuffers;
         std::vector<std::unique_ptr<SyncObject>> m_syncObjects;
 
         bool m_framebufferResized = false;
+        bool m_frameStarted = false;
         uint32_t m_currentFrame = 0;
-
-        const uint32_t MAX_FRAMES_IN_FLIGHT = 2;
-
+        uint32_t m_imageIndex = 0;
 #ifdef NDEBUG
-        const bool ENABLE_VALIDATION_LAYERS = false;
+        static constexpr bool EnableValidationLayer = false;
 #else
-        const bool ENABLE_VALIDATION_LAYERS = true;
+        static constexpr bool EnableValidationLayer = true;
 #endif
     };
-}
+} // namespace Renderer
 
 #endif // RENDERER_VULKAN_HPP_

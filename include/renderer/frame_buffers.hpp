@@ -25,9 +25,9 @@ namespace Renderer
         FrameBuffers(const FrameBuffersInit& init);
         ~FrameBuffers();
 
-        FrameBuffers(const FrameBuffers& other)             = delete;
-        FrameBuffers(FrameBuffers&& other)                  = delete;
-        FrameBuffers& operator=(const FrameBuffers& other)  = delete;
+        FrameBuffers(const FrameBuffers& other) = delete;
+        FrameBuffers(FrameBuffers&& other) = delete;
+        FrameBuffers& operator=(const FrameBuffers& other) = delete;
         FrameBuffers& operator=(const FrameBuffers&& other) = delete;
 
         void Create();
@@ -44,6 +44,6 @@ namespace Renderer
 
         std::vector<VkFramebuffer> m_framebuffers;
     };
-}
+} // namespace Renderer
 
 #endif // RENDERER_FRAME_BUFFERS_HPP_

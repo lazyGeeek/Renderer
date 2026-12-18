@@ -14,37 +14,48 @@
 
 namespace Renderer
 {
-    class SyncObject;
-
     class SwapChain
     {
     public:
-        SwapChain(GLFWwindow* window, const Device& device, const Instance& instance);
+        SwapChain(GLFWwindow* window, const Device& device,
+                  const Instance& instance);
         ~SwapChain();
 
-        SwapChain(const SwapChain& other)             = delete;
-        SwapChain(SwapChain&& other)                  = delete;
-        SwapChain& operator=(const SwapChain& other)  = delete;
+        SwapChain(const SwapChain& other) = delete;
+        SwapChain(SwapChain&& other) = delete;
+        SwapChain& operator=(const SwapChain& other) = delete;
         SwapChain& operator=(const SwapChain&& other) = delete;
 
         void Create();
         void Clear();
+        // Waits for the device, then rebuilds the swap chain at the window's
+        // current size, which must not be zero.
         void Recreate();
 
-        VkResult PresentKHR(uint32_t imageIndex, const SyncObject& syncObject) const;
+        // Waits for GetRenderFinishedSemaphore(imageIndex).
+        [[nodiscard]] VkResult PresentKHR(uint32_t imageIndex) const;
 
-        const VkSwapchainKHR& GetSwapChainKHR() const;
-        const VkFormat& GetImageFormat() const;
-        const VkExtent2D& GetExtent() const;
+        [[nodiscard]] const VkSwapchainKHR& GetSwapChainKHR() const;
+        [[nodiscard]] const VkFormat& GetImageFormat() const;
+        [[nodiscard]] const VkExtent2D& GetExtent() const;
 
-        const std::vector<VkImageView>& GetImageViews() const;
+        [[nodiscard]] const std::vector<VkImageView>& GetImageViews() const;
+        [[nodiscard]] uint32_t GetImageCount() const;
+        [[nodiscard]] uint32_t GetMinImageCount() const;
+        // One per image: presentation holds it until the image is acquired
+        // again.
+        [[nodiscard]] const VkSemaphore&
+        GetRenderFinishedSemaphore(uint32_t imageIndex) const;
 
     private:
         void createImageViews();
 
-        VkSurfaceFormatKHR chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& availableFormats);
-        VkPresentModeKHR chooseSwapPresentMode(const std::vector<VkPresentModeKHR>& availablePresentModes);
-        VkExtent2D chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities);
+        VkSurfaceFormatKHR chooseSwapSurfaceFormat(
+            const std::vector<VkSurfaceFormatKHR>& availableFormats);
+        VkPresentModeKHR chooseSwapPresentMode(
+            const std::vector<VkPresentModeKHR>& availablePresentModes);
+        VkExtent2D
+        chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities);
 
         GLFWwindow* m_window = nullptr;
         const Device& m_device;
@@ -54,10 +65,11 @@ namespace Renderer
 
         std::vector<VkImage> m_swapChainImages;
         std::vector<VkImageView> m_swapChainImageViews;
-        
+        std::vector<VkSemaphore> m_renderFinishedSemaphores;
+        uint32_t m_minImageCount = 0;
         VkFormat m_swapChainImageFormat;
         VkExtent2D m_swapChainExtent;
     };
-}
+} // namespace Renderer
 
 #endif // RENDERER_SWAP_CHAIN_HPP_

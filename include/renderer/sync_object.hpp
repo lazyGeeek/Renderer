@@ -14,17 +14,16 @@ namespace Renderer
         SyncObject(const Device& device);
         ~SyncObject();
 
-        SyncObject(const SyncObject& other)             = delete;
-        SyncObject(SyncObject&& other)                  = delete;
-        SyncObject& operator=(const SyncObject& other)  = delete;
+        SyncObject(const SyncObject& other) = delete;
+        SyncObject(SyncObject&& other) = delete;
+        SyncObject& operator=(const SyncObject& other) = delete;
         SyncObject& operator=(const SyncObject&& other) = delete;
 
         void Create();
         void Destroy();
 
-        const VkSemaphore& GetImageAvailableSemaphore() const;
-        const VkSemaphore& GetRenderFinishedSemaphore() const;
-        const VkFence& GetInFlightFence() const;
+        [[nodiscard]] const VkSemaphore& GetImageAvailableSemaphore() const;
+        [[nodiscard]] const VkFence& GetInFlightFence() const;
 
         void WaitForFence() const;
         void ResetFence() const;
@@ -33,9 +32,8 @@ namespace Renderer
         const Device& m_device;
 
         VkSemaphore m_imageAvailableSemaphore = VK_NULL_HANDLE;
-        VkSemaphore m_renderFinishedSemaphore = VK_NULL_HANDLE;
-        VkFence m_inFlightFence               = VK_NULL_HANDLE;
+        VkFence m_inFlightFence = VK_NULL_HANDLE;
     };
-}
+} // namespace Renderer
 
 #endif // RENDERER_SYNC_OBJECT_HPP_
